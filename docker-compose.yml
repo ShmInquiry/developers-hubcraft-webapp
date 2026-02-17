@@ -1,0 +1,135 @@
+# =============================================================================
+# docker-compose.yml — NexusAdmin Full Microservices Stack
+#
+# Services:
+#   - app: Express API Gateway (port 5000)
+#   - user_mgmt: Rust user management service (port 3004)
+#   - recommendation: Rust recommendation engine (port 3001)
+#   - sandbox: Rust code execution sandbox (port 3002)
+#   - feedback: Node.js AI code review service (port 3003)
+#   - db: PostgreSQL database (port 5432)
+#   - redis: Redis message broker (port 6379)
+#
+# Quick start:
+#   cp .env.example .env   # Fill in your secrets
+#   docker-compose up
+#
+# Verify:
+#   curl http://localhost:5000/api/health
+# =============================================================================
+
+version: "3.8"
+
+services:
+  # --- PostgreSQL Database ---
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${PGUSER:-nexusadmin}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?PGPASSWORD is required}
+      POSTGRES_DB: ${PGDATABASE:-nexusadmin}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-nexusadmin}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- Redis Message Broker ---
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- Express API Gateway (main application) ---
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - DATABASE_URL=postgresql://${PGUSER:-nexusadmin}:${PGPASSWORD}@db:5432/${PGDATABASE:-nexusadmin}
+      - SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET is required}
+      - REDIS_URL=redis://redis:6379
+      - RECOMMENDATION_SERVICE_URL=http://recommendation:3001
+      - CODING_SANDBOX_URL=http://sandbox:3002
+      - USER_MANAGEMENT_URL=http://user_mgmt:3004
+      - ISSUER_URL=${ISSUER_URL:-https://replit.com/oidc}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # --- Rust Recommendation Service ---
+  recommendation:
+    build:
+      context: ./services/recommendation_service
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER:-nexusadmin}:${PGPASSWORD}@db:5432/${PGDATABASE:-nexusadmin}
+      - PORT=3001
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # --- Rust Coding Sandbox Service ---
+  sandbox:
+    build:
+      context: ./services/coding_sandbox
+      dockerfile: Dockerfile
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+
+  # --- Node.js Feedback Service ---
+  feedback:
+    build:
+      context: ./services/feedback_service
+      dockerfile: Dockerfile
+    ports:
+      - "3003:3003"
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER:-nexusadmin}:${PGPASSWORD}@db:5432/${PGDATABASE:-nexusadmin}
+      - REDIS_URL=redis://redis:6379
+      - PORT=3003
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # --- Rust User Management Service ---
+  # NOTE: No public port exposure — only accessible via the Express gateway
+  # and internal Docker network to prevent header spoofing attacks.
+  user_mgmt:
+    build:
+      context: ./services/user_management
+      dockerfile: Dockerfile
+    expose:
+      - "3004"
+    environment:
+      - DATABASE_URL=postgresql://${PGUSER:-nexusadmin}:${PGPASSWORD}@db:5432/${PGDATABASE:-nexusadmin}
+      - PORT=3004
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - ISSUER_URL=${ISSUER_URL:-https://replit.com/oidc}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

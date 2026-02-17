@@ -1,0 +1,16 @@
+[package]
+name = "rust_utils"
+version = "0.1.0"
+edition = "2021"
+description = "Shared utilities for NexusAdmin Rust microservices — JWT verification, common models, error types"
+
+[dependencies]
+# JWT: use hmac + sha2 directly instead of jsonwebtoken (avoids time-core edition2024 issue)
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+tracing = "0.1"

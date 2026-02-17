@@ -1,0 +1,36 @@
+[package]
+name = "user_management"
+version = "0.1.0"
+edition = "2021"
+description = "User management microservice for NexusAdmin — handles registration, login, profiles, and RBAC"
+
+[dependencies]
+# Web framework
+axum = { version = "0.7", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+
+# Database (no chrono/uuid features — use String timestamps to avoid time-core dep)
+sqlx = { version = "0.7", features = ["runtime-tokio-native-tls", "postgres"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"
+
+# Security — Argon2id password hashing
+argon2 = "0.5"
+
+# JWT: HS256 via hmac + sha2 directly (avoids edition 2024 dep issues)
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+
+# Async traits (required for repository trait definitions)
+async-trait = "0.1"
+
+# Utilities
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+rand = "0.8"
